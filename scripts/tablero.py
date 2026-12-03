@@ -67,9 +67,9 @@ ESTILO = """
            padding: 14px 16px; }
   .cifra b { display: block; font-size: 30px; font-weight: 700; }
   .cifra span { color: #555; font-size: 14px; }
-  .leyenda-mapa { background: rgba(255,255,255,.94); border-radius: 6px;
-                  box-shadow: 0 1px 5px rgba(0,0,0,.3); padding: 8px 10px;
-                  font-size: 12px; line-height: 18px; color: #191919; }
+  .leyenda-mapa { background: rgba(255,255,255,.95); border-radius: 6px;
+                  box-shadow: 0 1px 5px rgba(0,0,0,.3); padding: 8px 12px;
+                  font-size: 13px; line-height: 19px; color: #191919; }
   .leyenda-mapa strong { display: block; margin-bottom: 2px; }
   .leyenda-mapa div { white-space: nowrap; }
   .leyenda-mapa i { display: inline-block; width: 12px; height: 12px; margin-right: 6px;
@@ -100,7 +100,7 @@ def numero(valor, decimales=0):
 
 
 class Leyenda(MacroElement):
-    """Leyenda dentro del mapa, abajo a la izquierda.
+    """Leyenda dentro del mapa, arriba a la izquierda (debajo del zoom).
 
     Si se indica una capa, la leyenda aparece y desaparece junto con ella.
     """
@@ -110,7 +110,7 @@ class Leyenda(MacroElement):
         {% macro script(this, kwargs) %}
         (function () {
           var mapa = {{ this._parent.get_name() }};
-          var control = L.control({position: "bottomleft"});
+          var control = L.control({position: "topleft"});
           var caja = L.DomUtil.create("div", "leyenda-mapa");
           caja.innerHTML = {{ this.contenido|tojson }};
           control.onAdd = function () {
