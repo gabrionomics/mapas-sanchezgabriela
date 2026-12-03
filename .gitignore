@@ -1,0 +1,11 @@
+# Datos (no se versionan)
+datos/
+
+# Entorno de Python
+.venv/
+venv/
+env/
+.env
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
