@@ -25,9 +25,17 @@ ALTO = 560  # alto de cada mapa en píxeles
 CAPA_GRILLA = "Población 2020 (grilla de 1 km)"
 CAPA_CAMBIO = "Cambio por distrito 2000-2020"
 
+# Tema rosa del tablero
+PUNTO = "#d6246e"
+PUNTO_DUDOSO = "#333333"  # gris oscuro: el rojo se confundiría con el rosa
+CALOR = {0.2: "#f9bdd7", 0.4: "#f18cbb", 0.65: "#dd3d8b", 1.0: "#8a0f50"}
+COROPLETA = ["#fad1e3", "#f29ac2", "#e5609f", "#c2307a", "#80154d"]
+# Cambio por distrito: verde = baja, gris = casi sin cambio, rosa = sube
+CAMBIO = ["#3f7d1e", "#8bc653", "#d3ecb6", "#e6e6e6", "#f9cde3", "#e57fb8", "#b8166f"]
+
 # Grilla de población: personas por celda (un solo tono, de claro a oscuro)
 GRILLA_CORTES = [2, 5, 10, 30, 100]
-GRILLA_COLORES = ["#e4defa", "#c3b7f4", "#9887ef", "#6a4ce2", "#46309e", "#261a5c"]
+GRILLA_COLORES = ["#fde6f0", "#f9bdd7", "#f18cbb", "#dd559a", "#ad2a72", "#6d1146"]
 GRILLA_ETIQUETAS = ["menos de 2", "2 a 5", "5 a 10", "10 a 30", "30 a 100", "100 o más"]
 
 NOMBRES_SIN_DATO = {
@@ -54,18 +62,19 @@ ESTILO = """
 <style>
   html, body { height: auto !important; }
   body { font-family: "Segoe UI", system-ui, sans-serif; color: #191919;
-         background: #f9f9f9; padding-bottom: 32px !important; }
+         background: #fffafc; padding-bottom: 32px !important; }
+  a { color: #ad1f68; }
   .caja, .folium-map { max-width: 1100px; margin-left: auto !important;
                        margin-right: auto !important; }
   .caja { padding: 0 8px; }
-  .caja h1 { font-size: 28px; font-weight: 700; margin: 28px 0 4px; }
-  .caja h2 { font-size: 20px; font-weight: 600; margin: 36px 0 4px; }
+  .caja h1 { font-size: 28px; font-weight: 700; margin: 28px 0 4px; color: #ad1f68; }
+  .caja h2 { font-size: 20px; font-weight: 600; margin: 36px 0 4px; color: #ad1f68; }
   p { color: #555; margin-bottom: 8px; }
   .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
             gap: 12px; margin-top: 16px; }
-  .cifra { background: #fff; border: 1px solid #e1e1e1; border-radius: 8px;
+  .cifra { background: #fdeef5; border: 1px solid #f4bcd7; border-radius: 8px;
            padding: 14px 16px; }
-  .cifra b { display: block; font-size: 30px; font-weight: 700; }
+  .cifra b { display: block; font-size: 30px; font-weight: 700; color: #ad1f68; }
   .cifra span { color: #555; font-size: 14px; }
   .leyenda-mapa { background: rgba(255,255,255,.95); border-radius: 6px;
                   box-shadow: 0 1px 5px rgba(0,0,0,.3); padding: 8px 12px;
@@ -74,7 +83,7 @@ ESTILO = """
   .leyenda-mapa div { white-space: nowrap; }
   .leyenda-mapa i { display: inline-block; width: 12px; height: 12px; margin-right: 6px;
                     vertical-align: -1px; border: 1px solid rgba(0,0,0,.15); }
-  footer { margin-top: 36px; font-size: 14px; border-top: 1px solid #ddd;
+  footer { margin-top: 36px; font-size: 14px; border-top: 1px solid #f4bcd7;
            padding-top: 12px; }
   #aviso { background: #fff3cd; border: 1px solid #e8cf7a; border-radius: 8px;
            padding: 10px 14px; margin-top: 16px; }
@@ -204,7 +213,7 @@ def encabezado(puntos, departamentos, distritos):
 
 def mapa_puntos(puntos):
     mapa = nuevo_mapa()
-    m1.agregar_puntos(mapa, puntos)
+    m1.agregar_puntos(mapa, puntos, color=PUNTO, color_dudoso=PUNTO_DUDOSO)
     return mapa
 
 
@@ -216,9 +225,17 @@ def mapa_calor(puntos):
         blur=18,
         min_opacity=0.35,
         max_zoom=7,
+        gradient=CALOR,
     ).add_to(mapa)
     m1.encuadrar(mapa, puntos)
     return mapa
+
+
+def rosa_de(n):
+    """Mismos intervalos que el mapa 2, en tonos rosa."""
+    if pd.isna(n):
+        return m2.GRIS
+    return COROPLETA[m2.COLORES.index(m2.color_de(n))]
 
 
 def mapa_coropleta(departamentos):
@@ -230,7 +247,7 @@ def mapa_coropleta(departamentos):
     datos["dato"] = [
         "Sin datos" if pd.isna(n) else str(int(n)) for n in datos["compromisos"]
     ]
-    datos["color"] = [m2.color_de(n) for n in datos["compromisos"]]
+    datos["color"] = [rosa_de(n) for n in datos["compromisos"]]
     datos["geometry"] = datos.geometry.simplify(0.003)
 
     mapa = nuevo_mapa()
@@ -308,7 +325,7 @@ def mapa_region(contorno, distritos):
     clases = pd.cut(
         datos["cambio_pct"], [-float("inf"), *m3.CORTES, float("inf")], labels=False
     )
-    datos["color"] = [m3.COLORES[c] for c in clases]
+    datos["color"] = [CAMBIO[c] for c in clases]
     datos["distrito"] = datos["NAME_3"].map(nombre_distrito)
     datos["provincia"] = datos["NAME_2"].map(nombre_distrito)
     datos["p2000"] = datos["poblacion_2000"].map(numero)
@@ -376,14 +393,14 @@ def main():
     mapa = mapa_puntos(puntos)
     Leyenda(
         "Puntos",
-        [("#2b5c8a", "ubicación coherente"), ("#d7191c", "ubicación dudosa")],
+        [(PUNTO, "ubicación coherente"), (PUNTO_DUDOSO, "ubicación dudosa")],
     ).add_to(mapa)
     pagina.add_child(mapa)
 
     pagina.add_child(
         seccion(
             "2. Dónde se concentran",
-            "Mapa de calor de los mismos puntos: del azul (pocos) al rojo (muchos). "
+            "Mapa de calor de los mismos puntos: del rosa claro (pocos) al fucsia oscuro (muchos). "
             "La intensidad cambia al acercar o alejar.",
         )
     )
@@ -391,7 +408,7 @@ def main():
 
     pares = [
         (color, f"{a} a {b}" if b else f"{a} o más")
-        for (a, b), color in zip(m2.CLASES, m2.COLORES)
+        for (a, b), color in zip(m2.CLASES, COROPLETA)
     ]
     pagina.add_child(
         seccion(
@@ -419,7 +436,7 @@ def main():
     ).add_to(mapa)
     Leyenda(
         "Cambio 2000-2020",
-        zip(m3.COLORES, m3.ETIQUETAS),
+        zip(CAMBIO, m3.ETIQUETAS),
         capa=CAPA_CAMBIO,
         visible=False,
     ).add_to(mapa)

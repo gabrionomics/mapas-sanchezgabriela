@@ -76,7 +76,7 @@ def cargar():
     return df, resumen
 
 
-def agregar_puntos(mapa, df):
+def agregar_puntos(mapa, df, color="#2b5c8a", color_dudoso="#d7191c"):
     """Añade un círculo con popup por compromiso y encuadra el mapa."""
     for fila in df.to_dict("records"):
         texto = (
@@ -90,11 +90,11 @@ def agregar_puntos(mapa, df):
             texto += (
                 "<br><i>Ubicación dudosa: la coordenada del CSV no cae en esta región.</i>"
             )
-        color = "#d7191c" if fila["dudoso"] else "#2b5c8a"
+        tono = color_dudoso if fila["dudoso"] else color
         folium.CircleMarker(
             location=(fila["lat_mapa"], fila["lon_mapa"]),
             radius=5,
-            color=color,
+            color=tono,
             weight=1,
             fill=True,
             fill_opacity=0.8,
