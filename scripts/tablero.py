@@ -22,6 +22,8 @@ import mapa3_raster as m3
 
 SALIDA = m1.RAIZ / "index.html"
 ALTO = 560  # alto de cada mapa en píxeles
+CAPA_GRILLA = "Población 2020 (grilla de 1 km)"
+CAPA_CAMBIO = "Cambio por distrito 2000-2020"
 
 # Grilla de población: personas por celda (un solo tono, de claro a oscuro)
 GRILLA_CORTES = [2, 5, 10, 30, 100]
@@ -65,10 +67,13 @@ ESTILO = """
            padding: 14px 16px; }
   .cifra b { display: block; font-size: 30px; font-weight: 700; }
   .cifra span { color: #555; font-size: 14px; }
-  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px;
-             margin-bottom: 8px; }
-  .leyenda i { display: inline-block; width: 14px; height: 14px; margin-right: 6px;
-               vertical-align: -2px; border: 1px solid rgba(0,0,0,.15); }
+  .leyenda-mapa { background: rgba(255,255,255,.94); border-radius: 6px;
+                  box-shadow: 0 1px 5px rgba(0,0,0,.3); padding: 8px 10px;
+                  font-size: 12px; line-height: 18px; color: #191919; }
+  .leyenda-mapa strong { display: block; margin-bottom: 2px; }
+  .leyenda-mapa div { white-space: nowrap; }
+  .leyenda-mapa i { display: inline-block; width: 12px; height: 12px; margin-right: 6px;
+                    vertical-align: -1px; border: 1px solid rgba(0,0,0,.15); }
   footer { margin-top: 36px; font-size: 14px; border-top: 1px solid #ddd;
            padding-top: 12px; }
   #aviso { background: #fff3cd; border: 1px solid #e8cf7a; border-radius: 8px;
@@ -94,15 +99,52 @@ def numero(valor, decimales=0):
     return f"{valor:,.{decimales}f}".replace(",", " ").replace(".", ",")
 
 
-def leyenda(pares, titulo):
-    items = "".join(
-        f'<span><i style="background:{color}"></i>{texto}</span>' for color, texto in pares
+class Leyenda(MacroElement):
+    """Leyenda dentro del mapa, abajo a la izquierda.
+
+    Si se indica una capa, la leyenda aparece y desaparece junto con ella.
+    """
+
+    _template = Template(
+        """
+        {% macro script(this, kwargs) %}
+        (function () {
+          var mapa = {{ this._parent.get_name() }};
+          var control = L.control({position: "bottomleft"});
+          var caja = L.DomUtil.create("div", "leyenda-mapa");
+          caja.innerHTML = {{ this.contenido|tojson }};
+          control.onAdd = function () {
+            L.DomEvent.disableClickPropagation(caja);
+            return caja;
+          };
+          control.addTo(mapa);
+          var capa = {{ this.capa|tojson }};
+          if (capa) {
+            caja.style.display = {{ this.visible|tojson }} ? "" : "none";
+            mapa.on("overlayadd", function (e) {
+              if (e.name === capa) caja.style.display = "";
+            });
+            mapa.on("overlayremove", function (e) {
+              if (e.name === capa) caja.style.display = "none";
+            });
+          }
+        })();
+        {% endmacro %}
+        """
     )
-    return f'<div class="leyenda"><strong>{titulo}</strong>{items}</div>'
+
+    def __init__(self, titulo, pares, capa=None, visible=True):
+        super().__init__()
+        self.contenido = f"<strong>{titulo}</strong>" + "".join(
+            f'<div><i style="background:{color}"></i>{html.escape(texto)}</div>'
+            for color, texto in pares
+        )
+        self.capa = capa
+        self.visible = visible
 
 
-def seccion(titulo, texto, extra=""):
-    return Bloque(f'<div class="caja"><h2>{titulo}</h2><p>{texto}</p>{extra}</div>')
+def seccion(titulo, texto):
+    return Bloque(f'<div class="caja"><h2>{titulo}</h2><p>{texto}</p></div>')
 
 
 def nuevo_mapa(**opciones):
@@ -249,7 +291,7 @@ def mapa_region(contorno, distritos):
     folium.raster_layers.ImageOverlay(
         imagen,
         bounds=limites,
-        name="Población 2020 (grilla de 1 km)",
+        name=CAPA_GRILLA,
         pane="grilla",
         overlay=True,
         show=True,
@@ -275,7 +317,7 @@ def mapa_region(contorno, distritos):
     datos["geometry"] = datos.geometry.simplify(0.001)
     campos = ["distrito", "provincia", "p2000", "p2020", "cambio"]
 
-    capa = folium.FeatureGroup(name="Cambio por distrito 2000-2020", show=False)
+    capa = folium.FeatureGroup(name=CAPA_CAMBIO, show=False)
     folium.GeoJson(
         datos[campos + ["color", "geometry"]],
         style_function=lambda f: {
@@ -329,13 +371,14 @@ def main():
             "1. Dónde están los compromisos",
             "Un punto por compromiso; haz clic para ver el caso. Los que comparten "
             "coordenada se separaron un poco para que se vean.",
-            leyenda(
-                [("#2b5c8a", "ubicación coherente"), ("#d7191c", "ubicación dudosa")],
-                "Puntos:",
-            ),
         )
     )
-    pagina.add_child(mapa_puntos(puntos))
+    mapa = mapa_puntos(puntos)
+    Leyenda(
+        "Puntos",
+        [("#2b5c8a", "ubicación coherente"), ("#d7191c", "ubicación dudosa")],
+    ).add_to(mapa)
+    pagina.add_child(mapa)
 
     pagina.add_child(
         seccion(
@@ -355,21 +398,32 @@ def main():
             "3. Compromisos por departamento",
             "Pasa el cursor sobre un departamento para ver su dato. El departamento es "
             "el que declara el CSV.",
-            leyenda(pares + [(m2.GRIS, "sin datos")], "Compromisos:"),
         )
     )
-    pagina.add_child(mapa_coropleta(departamentos))
+    mapa = mapa_coropleta(departamentos)
+    Leyenda("Compromisos", pares + [(m2.GRIS, "sin datos")]).add_to(mapa)
+    pagina.add_child(mapa)
 
     pagina.add_child(
         seccion(
             "4. Mi región: Amazonas",
             "Activa o desactiva las capas en el recuadro de la derecha. El cambio por "
             "distrito empieza apagado; con él encendido, pasa el cursor para ver las cifras.",
-            leyenda(zip(GRILLA_COLORES, GRILLA_ETIQUETAS), "Personas por celda (2020):")
-            + leyenda(zip(m3.COLORES, map(html.escape, m3.ETIQUETAS)), "Cambio:"),
         )
     )
-    pagina.add_child(mapa_region(contorno, distritos))
+    mapa = mapa_region(contorno, distritos)
+    Leyenda(
+        "Personas por celda (2020)",
+        zip(GRILLA_COLORES, GRILLA_ETIQUETAS),
+        capa=CAPA_GRILLA,
+    ).add_to(mapa)
+    Leyenda(
+        "Cambio 2000-2020",
+        zip(m3.COLORES, m3.ETIQUETAS),
+        capa=CAPA_CAMBIO,
+        visible=False,
+    ).add_to(mapa)
+    pagina.add_child(mapa)
     pagina.add_child(pie(resumen))
 
     pagina.save(str(SALIDA))
